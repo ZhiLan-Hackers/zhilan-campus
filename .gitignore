@@ -1,0 +1,15 @@
+node_modules/
+.local/
+.env*
+*.log
+*.sqlite*
+*.db*
+*.pem
+*.key
+.DS_Store
+figure-preview.glb
+assets/sculta-report.json
+
+.wrangler/
+.dev.vars*
+public-site/
