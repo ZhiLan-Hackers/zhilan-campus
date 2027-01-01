@@ -9,7 +9,7 @@
   "scripts": {
     "build": "node tools/build.mjs",
     "test": "python -X utf8 -m unittest discover -s tests && node --test tests/*.test.mjs",
-    "check": "npm test && npm run build",
+    "check": "npm test && npm run build && node tools/check-download.mjs",
     "accept": "python -X utf8 tools/accept.py build/campus.glb"
   },
   "dependencies": {

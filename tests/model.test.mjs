@@ -1,16 +1,37 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,readdirSync} from 'node:fs';
+import {existsSync,readFileSync,readdirSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {parse} from '../tools/campus/glb.mjs';
 import {validate,walk} from '../tools/campus/verify.mjs';
 import {EXT} from '../tools/campus/instances.mjs';
 
-test('tracked tree contains only the model and its toolchain',()=>{
-  const files=execFileSync('git',['ls-files','-z'],{encoding:'utf8'}).split('\0').filter(Boolean);
+// A GitHub source archive has no index, even if unzipped inside another checkout.
+function* archiveFiles(dir=''){
+  for(const item of readdirSync(dir||'.',{withFileTypes:true})){
+    const path=dir+item.name;
+    if(item.isDirectory()){
+      if(['node_modules','build'].includes(path)||item.name==='__pycache__')continue;
+      yield* archiveFiles(path+'/');
+    }else yield path;
+  }
+}
+
+function verifyFiles(files){
   for(const path of files){
     assert.match(path,/^(?:campus\.glb|model\/.+|tools\/.+|tests\/.+|README\.md|THREE-LICENSE|package(?:-lock)?\.json|\.git(?:ignore|attributes)|\.github\/workflows\/models\.yml)$/);
     assert.doesNotMatch(path,/\.(?:html?|css|vue|tsx|jsx|sql|sqlite|db|pem|key)$/i);
+  }
+}
+
+test('checkout or ZIP contains only the model and its toolchain',()=>{
+  const files=existsSync('.git')
+    ?execFileSync('git',['ls-files','-z'],{encoding:'utf8'}).split('\0').filter(Boolean)
+    :[...archiveFiles()];
+  assert(files.includes('campus.glb')&&files.includes('model/main.mjs'));
+  verifyFiles(files);
+  for(const file of ['index.html','model/page.html','tools/site.css','server/api.js']){
+    assert.throws(()=>verifyFiles([file]),assert.AssertionError);
   }
   for(const file of readdirSync('model/main')){
     assert.match(file,/^(?:building|core|stairs|grounds|landscape|figure|terrace)\.js$/);
