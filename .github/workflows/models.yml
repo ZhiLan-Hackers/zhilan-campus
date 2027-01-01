@@ -24,6 +24,7 @@ jobs:
       changed: ${{ steps.sync.outputs.changed }}
       upstream: ${{ steps.sync.outputs.sha }}
       projection: ${{ steps.sync.outputs.digest }}
+      model_sha256: ${{ steps.report.outputs.model_sha256 }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -74,8 +75,10 @@ jobs:
             build/manifest.json
           if-no-files-found: error
       - name: Report model checks
+        id: report
         if: steps.plan.outputs.build == 'true'
         run: |
+          jq -er '"model_sha256=" + .sha256' build/manifest.json >> "$GITHUB_OUTPUT"
           jq '{upstream,sha256,bytes,models,instances,geometry,partialContactChecks,gltf,clearance}' build/manifest.json >> "$GITHUB_STEP_SUMMARY"
 
   synchronize:
@@ -102,7 +105,9 @@ jobs:
         env:
           UPSTREAM: ${{ needs.verify.outputs.upstream }}
           DIGEST: ${{ needs.verify.outputs.projection }}
+          MODEL_SHA256: ${{ needs.verify.outputs.model_sha256 }}
         run: |
+          test "$(sha256sum "$RUNNER_TEMP/verified-model/campus.glb" | cut -d ' ' -f 1)" = "$MODEL_SHA256"
           python3 -X utf8 tools/sync.py --sha "$UPSTREAM" --digest "$DIGEST"
           python3 -X utf8 tools/accept.py "$RUNNER_TEMP/verified-model/campus.glb"
           git add -u -- model/main model/forms.sculta model/ao.bin model/upstream.sha campus.glb
