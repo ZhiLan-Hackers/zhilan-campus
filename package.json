@@ -1,18 +1,23 @@
 {
-  "name": "zhilan-campus",
+  "name": "@zhilan-hackers/zhilan-campus",
   "private": true,
   "version": "1.0.0",
+  "description": "芷兰校园参数模型、Sculta 构件与整校装配",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "build": "node tools/build.cjs",
-    "start": "node server/local.mjs",
-    "local": "node server/local.mjs",
-    "test": "node tools/build.cjs --check && node --test tests/community.test.mjs tests/lan.test.mjs",
-    "test:walk": "node tests/walk.cjs",
-    "bake": "node tools/bake.cjs",
-    "test:runtime": "node --test tests/runtime.test.mjs",
-    "test:all": "node tools/build.cjs --check && node --test tests/community.test.mjs tests/lan.test.mjs tests/runtime.test.mjs"
+    "build": "node tools/build.mjs",
+    "test": "python -X utf8 -m unittest discover -s tests && node --test tests/*.test.mjs",
+    "check": "npm test && npm run build",
+    "accept": "python -X utf8 tools/accept.py build/campus.glb"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "0.1.80",
+    "sculta-3d": "0.4.6",
+    "three": "0.160.0"
+  },
+  "devDependencies": {
+    "gltf-validator": "2.0.0-dev.3.10"
   }
 }

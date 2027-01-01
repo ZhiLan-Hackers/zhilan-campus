@@ -1,0 +1,112 @@
+name: Campus models
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: campus-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      changed: ${{ steps.sync.outputs.changed }}
+      upstream: ${{ steps.sync.outputs.sha }}
+      projection: ${{ steps.sync.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - name: Check upstream model revisions
+        id: sync
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: python -X utf8 tools/sync.py
+      - name: Decide whether to build
+        id: plan
+        if: github.event_name != 'schedule' || steps.sync.outputs.changed == 'true'
+        run: echo 'build=true' >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: steps.plan.outputs.build == 'true'
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Prepare locked tools and Chinese lettering
+        if: steps.plan.outputs.build == 'true'
+        run: |
+          npm ci --ignore-scripts --no-fund --no-audit
+          if ! fc-list :lang=zh | grep . >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          fi
+      - name: Verify projection, source, topology, instances and access
+        if: steps.plan.outputs.build == 'true'
+        run: npm run check
+      - name: Upload complete model
+        if: steps.plan.outputs.build == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: zhilan-campus
+          path: build/campus.glb
+          if-no-files-found: error
+      - name: Upload individual models, editable sources and checks
+        if: steps.plan.outputs.build == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: zhilan-parts
+          path: |
+            build/source/
+            build/parts/
+            build/geometry.json
+            build/manifest.json
+          if-no-files-found: error
+      - name: Report model checks
+        if: steps.plan.outputs.build == 'true'
+        run: |
+          jq '{upstream,sha256,bytes,models,instances,geometry,partialContactChecks,gltf,clearance}' build/manifest.json >> "$GITHUB_STEP_SUMMARY"
+
+  synchronize:
+    needs: verify
+    if: >-
+      github.repository == 'ZhiLan-Hackers/zhilan-campus' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+      needs.verify.outputs.changed == 'true'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # Re-project the exact input from a clean base. No upstream JS, package
+      # installation or downloaded program runs in the write-capable job.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: zhilan-campus
+          path: ${{ runner.temp }}/verified-model
+      - name: Apply only the checked model files
+        env:
+          UPSTREAM: ${{ needs.verify.outputs.upstream }}
+          DIGEST: ${{ needs.verify.outputs.projection }}
+        run: |
+          python3 -X utf8 tools/sync.py --sha "$UPSTREAM" --digest "$DIGEST"
+          python3 -X utf8 tools/accept.py "$RUNNER_TEMP/verified-model/campus.glb"
+          git add -u -- model/main model/forms.sculta model/ao.bin model/upstream.sha campus.glb
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "同步上游校园模型 ${UPSTREAM:0:12}"
+          git push origin HEAD:refs/heads/main
